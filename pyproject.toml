@@ -1,0 +1,14 @@
+[project]
+name = "gitar"
+version = "0.1.0"
+description = "A smart, interactive Git wrapper and helper tool."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+gitar = "gitar.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
