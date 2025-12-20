@@ -18,7 +18,7 @@ class Choice:
 class ChoiceScreen(ModalScreen[str]):
     DEFAULT_CSS = """
     ChoiceScreen { align: center middle; }
-    #dialog { width: 80%; max-width: 90; padding: 1 2; border: round $accent; background: $panel; }
+    #dialog { padding: 1 2; border: round $accent; background: $panel; }
     #title { margin-bottom: 1; text-style: bold; }
     OptionList { height: auto; max-height: 20; }
     """
@@ -34,6 +34,12 @@ class ChoiceScreen(ModalScreen[str]):
             yield Static(self._title, id="title")
             yield OptionList(*[c.label for c in self._choices])
 
+    def on_mount(self) -> None:
+        # Size the frame to content (keep centered, avoid full-width dialogs).
+        max_line = max([len(self._title), *[len(c.label) for c in self._choices]], default=len(self._title))
+        width = max(24, min(max_line + 8, 90))
+        self.query_one("#dialog").styles.width = width
+
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.dismiss(self._map.get(event.option.prompt, ""))
 
@@ -41,7 +47,7 @@ class ChoiceScreen(ModalScreen[str]):
 class InputScreen(ModalScreen[str]):
     DEFAULT_CSS = """
     InputScreen { align: center middle; }
-    #dialog { width: 80%; max-width: 90; padding: 1 2; border: round $accent; background: $panel; }
+    #dialog { padding: 1 2; border: round $accent; background: $panel; }
     #title { margin-bottom: 1; text-style: bold; }
     Input { width: 100%; }
     """
@@ -57,6 +63,11 @@ class InputScreen(ModalScreen[str]):
             yield Input(placeholder=self._placeholder)
 
     def on_mount(self) -> None:
+        # Size the frame to content (keep centered, avoid full-width dialogs).
+        max_line = max(len(self._title), len(self._placeholder))
+        width = max(32, min(max_line + 10, 90))
+        self.query_one("#dialog").styles.width = width
+
         self.query_one(Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
