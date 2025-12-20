@@ -23,20 +23,20 @@ def test_cli_pass_through():
             mock_run.assert_called_once_with(["status"])
 
 
-def test_cli_tui_routing():
-    with patch("gitar.cli.tui.run_tui") as mock_run_tui:
-        with patch.object(sys, "argv", ["gitar", "tui"]):
+def test_cli_subcommand_routing():
+    with patch("gitar.cli.commands.cmd_all") as mock_cmd_all:
+        with patch.object(sys, "argv", ["gitar", "all"]):
             cli.main()
-            mock_run_tui.assert_called_once_with("all", [])
+            mock_cmd_all.assert_called_once_with([])
 
 
 def test_cli_default_to_fix():
     with patch("gitar.git.get_config") as mock_conf:
         mock_conf.return_value = None
-        with patch("gitar.cli.tui.run_tui") as mock_run_tui:
+        with patch("gitar.cli.commands.cmd_fix") as mock_cmd_fix:
             with patch.object(sys, "argv", ["gitar"]):
                 cli.main()
-                mock_run_tui.assert_called_once_with("fix", [])
+                mock_cmd_fix.assert_called_once_with([])
 
 
 def test_cli_configured_default():
