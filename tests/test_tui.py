@@ -1,9 +1,9 @@
 from unittest.mock import patch
 
-from gitar.tui import GitarApp
+from gitar import tui
 
 
-def test_tui_runs_text_status():
-    with patch("gitar.tui.commands.cmd_all") as mock_all:
-        GitarApp().run()
-        mock_all.assert_called_once_with([])
+def test_run_tui_calls_app_run():
+    with patch.object(tui.GitarApp, "run", autospec=True) as mock_run:
+        tui.run_tui("all", [])
+        mock_run.assert_called_once()

@@ -1,6 +1,8 @@
 import sys
+
 from . import git
-from . import commands
+from . import tui
+
 
 def main():
     args = sys.argv[1:]
@@ -10,26 +12,18 @@ def main():
         if default:
             exit_code = git.run_interactive(default.split())
             sys.exit(exit_code)
-        commands.cmd_fix([])
+        tui.run_tui("fix", [])
         return
 
     subcommand = args[0]
     subargs = args[1:]
 
-    # Custom commands
-    if subcommand == 'fix':
-        commands.cmd_fix(subargs)
-    elif subcommand == 'check':
-        commands.cmd_check(subargs)
-    elif subcommand == 'all':
-        commands.cmd_all(subargs)
-    elif subcommand == 'origin':
-        commands.cmd_origin(subargs)
-    elif subcommand == 'upstream':
-        commands.cmd_upstream(subargs)
-    elif subcommand == 'tui':
-        commands.cmd_all(subargs)
-    elif subcommand in ['-h', '--help', 'help']:
+    # Custom commands (Textual UI)
+    if subcommand in {"fix", "check", "all", "origin", "upstream"}:
+        tui.run_tui(subcommand, subargs)
+    elif subcommand == "tui":
+        tui.run_tui("all", subargs)
+    elif subcommand in ["-h", "--help", "help"]:
         print_help()
     else:
         # Pass through to git
@@ -44,7 +38,7 @@ def print_help():
   gitar all [branch]    # Fetch + check
   gitar origin          # Fast-forward mainline to origin
   gitar upstream [br]   # Fast-forward branch to upstream
-  gitar tui             # Fetch + show status (text)
+  gitar tui             # Fetch + show status (Textual UI)
   
   <git command>         # Any other command is passed to git
                         (e.g., gitar status, gitar commit -m \"...\")
