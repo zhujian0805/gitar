@@ -4,8 +4,12 @@ from . import commands
 
 def main():
     args = sys.argv[1:]
-    
+
     if not args:
+        default = git.get_config("gitar.default")
+        if default:
+            exit_code = git.run_interactive(default.split())
+            sys.exit(exit_code)
         commands.cmd_fix([])
         return
 
@@ -23,6 +27,8 @@ def main():
         commands.cmd_origin(subargs)
     elif subcommand == 'upstream':
         commands.cmd_upstream(subargs)
+    elif subcommand == 'tui':
+        commands.cmd_all(subargs)
     elif subcommand in ['-h', '--help', 'help']:
         print_help()
     else:
@@ -32,12 +38,13 @@ def main():
 
 def print_help():
     print("""Usage:
-  gitar                 # Alias for: gitar fix
+  gitar                 # Alias for: gitar fix (or run `gitar.default` config)
   gitar fix [branch]    # Fetch + interactively fix vs origin/upstream
   gitar check [branch]  # Show ahead/behind status
   gitar all [branch]    # Fetch + check
   gitar origin          # Fast-forward mainline to origin
   gitar upstream [br]   # Fast-forward branch to upstream
+  gitar tui             # Fetch + show status (text)
   
   <git command>         # Any other command is passed to git
                         (e.g., gitar status, gitar commit -m \"...\")
