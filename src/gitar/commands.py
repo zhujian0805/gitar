@@ -156,7 +156,7 @@ def cmd_origin(args: List[str]) -> None:
     if not git.require_clean_worktree(): return
 
     main = git.get_default_main_branch()
-    fetch_all_quiet()
+    fetch_all()
 
     # check if main exists locally
     if git.run(['show-ref', '--verify', '--quiet', f"refs/heads/{main}"]).returncode != 0:
@@ -180,7 +180,7 @@ def cmd_upstream(args: List[str]) -> None:
         ui.err("No 'upstream' remote configured.")
         return
 
-    fetch_all_quiet()
+    fetch_all()
 
     if git.run(['show-ref', '--verify', '--quiet', f"refs/heads/{branch}"]).returncode != 0:
         ui.info(f"Creating local branch '{branch}' to track remote 'upstream/{branch}'")
@@ -216,15 +216,15 @@ def cmd_check(args: List[str]) -> None:
 
 def cmd_all(args: List[str]) -> None:
     if not git.is_repo(): return
-    fetch_all_quiet()
+    fetch_all()
     cmd_check(args)
 
 def cmd_fix(args: List[str]) -> None:
     if not git.is_repo(): return
     if not git.require_clean_worktree(): return
-    
+
     branch = args[0] if args else git.get_default_main_branch()
-    fetch_all_quiet()
+    fetch_all()
 
     if git.run(['show-ref', '--verify', '--quiet', f"refs/heads/{branch}"]).returncode != 0:
         ui.err(f"Local branch '{branch}' does not exist.")
