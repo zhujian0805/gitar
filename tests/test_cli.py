@@ -9,7 +9,7 @@ def test_cli_help(capsys):
         cli.main()
         captured = capsys.readouterr()
         assert "Usage:" in captured.out
-        assert "gitar fix" in captured.out
+        assert "gitar sync" in captured.out
 
 
 def test_cli_pass_through():
@@ -25,7 +25,7 @@ def test_cli_pass_through():
 
 def test_cli_subcommand_routing():
     with patch("gitar.cli.commands.cmd_all") as mock_cmd_all:
-        with patch.object(sys, "argv", ["gitar", "all"]):
+        with patch.object(sys, "argv", ["gitar", "sync", "all"]):
             cli.main()
             mock_cmd_all.assert_called_once_with([])
 

@@ -30,12 +30,13 @@ A smart, interactive Git wrapper and helper tool.
 
 ### Custom Commands
 
--   **`gitar`**: Alias for `gitar fix`. Syncs the default branch.
--   **`gitar fix [branch]`**: Fetches updates and interactively helps you fix sync issues (ahead/behind) between your local branch and its remotes (`origin` and `upstream`). Handles stashing automatically if your worktree is dirty.
--   **`gitar check [branch]`**: Shows the ahead/behind status of your branch against remotes without modifying anything.
--   **`gitar all [branch]`**: Fetches all remotes and then runs `check`.
--   **`gitar origin`**: Fast-forwards your local mainline branch to match `origin/<mainline>`.
--   **`gitar upstream [branch]`**: Fast-forwards your local branch to match `upstream/<branch>`.
+-   **`gitar`**: Alias for `gitar sync fix`. Syncs the default branch.
+-   **`gitar sync [branch]`**: Shorthand for `gitar sync fix [branch]`.
+-   **`gitar sync fix [branch]`**: Fetches updates and interactively helps you fix sync issues (ahead/behind) between your local branch and its remotes (`origin` and `upstream`). Handles stashing automatically if your worktree is dirty.
+-   **`gitar sync check [branch]`**: Shows the ahead/behind status of your branch against remotes without modifying anything.
+-   **`gitar sync all [branch]`**: Fetches all remotes and then runs `check`.
+-   **`gitar sync origin`**: Fast-forwards your local mainline branch to match `origin/<mainline>`.
+-   **`gitar sync upstream [branch]`**: Fast-forwards your local branch to match `upstream/<branch>`.
 
 ### Standard Git Commands
 
