@@ -15,7 +15,7 @@ class GitCommandError(GitError):
         self.stderr = stderr
         super().__init__(f"Git command failed: {' '.join(command)} (exit code: {returncode})")
 
-def run(args, capture_output=True, check=False):
+def run(args, capture_output=True, check=False) -> subprocess.CompletedProcess | subprocess.CalledProcessError:
     """Run a git command."""
     try:
         result = subprocess.run(
@@ -30,7 +30,7 @@ def run(args, capture_output=True, check=False):
             raise
         return e
 
-def run_interactive(args):
+def run_interactive(args) -> int:
     """Run a git command interacting with the user (std handles)."""
     return subprocess.run(['git'] + args).returncode
 
@@ -204,7 +204,7 @@ def validate_final_state() -> bool:
 
     return True
 
-def _manage_stashes():
+def _manage_stashes() -> None:
     print("\ncommands: drop N (e.g., drop 0), list, back")
     run_interactive(['stash', 'list'])
     

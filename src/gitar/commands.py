@@ -35,11 +35,7 @@ def is_worktree_clean() -> bool:
     res = git.run(['status', '--porcelain'])
     return not bool(res.stdout.strip())
 
-def get_stash_count() -> int:
-    res = git.run(['stash', 'list'])
-    return len(res.stdout.strip().splitlines()) if res.stdout.strip() else 0
-
-def stash_changes(include_untracked: bool = False, message: str = None):
+def stash_changes(include_untracked: bool = False, message: Optional[str] = None):
     cmd = ['stash', 'push']
     if include_untracked:
         cmd.append('-u')
@@ -53,36 +49,25 @@ def merge_ff_only(target: str):
 def push_branch(remote: str, branch: str):
     return git.run(['push', remote, f"{branch}:{branch}"])
 
-def checkout(branch: str, create_track: str = None):
+def checkout(branch: str, create_track: Optional[str] = None):
     if create_track:
         return git.run(['checkout', '-b', branch, create_track])
     return git.run(['checkout', branch])
 
-# ---- Legacy Functions (to be refactored) ----
+# ---- Status and Display Functions ----
 
-def fetch_all_quiet() -> None:
-    ui.info("Fetching updates from all remotes...")
-    git.run(['fetch', '--all', '--prune', '--tags'])
-
-def branch_sync_state(branch, remote):
-    # returns (ahead, behind)
-    res = git.run(['rev-list', '--left-right', '--count', f"refs/heads/{branch}...refs/remotes/{remote}/{branch}"])
-    if res.returncode != 0:
-        return None, None
-    parts = res.stdout.strip().split()
-    return parts[0], parts[1]
-
-def print_status(remote, branch) -> bool:
+def print_branch_status(remote: str, branch: str) -> bool:
+    """Print sync status between local branch and remote branch."""
     res = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{remote}/{branch}"])
     if res.returncode != 0:
         print(f"  {ui.Colors.CYAN}{remote:<10}{ui.Colors.RESET} : (missing remote branch: {remote}/{branch})")
         return False
 
     ahead, behind = get_branch_sync_state(branch, remote)
-    
+
     label = f"{remote:<10}"
     prefix = f"  {ui.Colors.CYAN}{label}{ui.Colors.RESET} : "
-    
+
     if ahead == "0" and behind == "0":
         print(f"{prefix}{ui.Colors.GREEN}✓ local/{branch} == {remote}/{branch}{ui.Colors.RESET}")
     else:
@@ -94,17 +79,18 @@ def print_status(remote, branch) -> bool:
         print(f"{prefix}{msg}")
     return True
 
-def compare_remotes(r1: str, r2: str, branch: str, label: Optional[str] = None) -> None:
+def compare_remote_branches(r1: str, r2: str, branch: str, label: Optional[str] = None) -> None:
+    """Compare two remote branches and display their sync status."""
     if not label:
         label = f"{r1} vs {r2}"
-        
+
     res1 = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{r1}/{branch}"])
     res2 = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{r2}/{branch}"])
-    
+
     if res1.returncode == 0 and res2.returncode == 0:
         res = git.run(['rev-list', '--left-right', '--count', f"refs/remotes/{r1}/{branch}...refs/remotes/{r2}/{branch}"])
         ahead, behind = res.stdout.strip().split()
-        
+
         prefix = f"  {ui.Colors.CYAN}{label:<10}{ui.Colors.RESET} : "
         if ahead == "0" and behind == "0":
             print(f"{prefix}{ui.Colors.GREEN}✓ {r1}/{branch} == {r2}/{branch}{ui.Colors.RESET}")
@@ -116,7 +102,8 @@ def compare_remotes(r1: str, r2: str, branch: str, label: Optional[str] = None) 
                 msg += f"{ui.Colors.RED}{r1}/{branch} behind {r2}/{branch} by {behind}{ui.Colors.RESET}"
             print(f"{prefix}{msg}")
 
-def fix_with_remote(branch: str, remote: str) -> None:
+def fix_branch_with_remote(branch: str, remote: str) -> None:
+    """Interactively fix sync issues between local branch and remote branch."""
     res = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{remote}/{branch}"])
     if res.returncode != 0:
         return
@@ -136,13 +123,13 @@ def fix_with_remote(branch: str, remote: str) -> None:
     print(f"  1) Pull (ff-only): from {remote}/{branch} to local/{branch}")
     print(f"  2) Rebase:         local/{branch} onto {remote}/{branch}")
     if remote == "origin":
-        print(f"  3) Push:           from local/${{branch}} to {remote}/{branch}")
+        print(f"  3) Push:           from local/{branch} to {remote}/{branch}")
     else:
         print(f"  3) {ui.Colors.CYAN}(disabled){ui.Colors.RESET} Push to {remote}")
     print("  4) Skip")
 
     choice = ui.ask("Select [1-4]: ")
-    
+
     if choice == '1':
         if behind == "0":
             ui.info("Nothing to pull (behind=0).")
@@ -220,11 +207,11 @@ def cmd_check(args: List[str]) -> None:
     print(f"  {ui.Colors.BOLD}Local Branch:{ui.Colors.RESET} {branch}")
     print("  ----------------------------------------------------------------------")
 
-    print_status("origin", branch)
+    print_branch_status("origin", branch)
 
     if has_remote('upstream'):
-        print_status("upstream", branch)
-        compare_remotes("origin", "upstream", branch, "org vs up")
+        print_branch_status("upstream", branch)
+        compare_remote_branches("origin", "upstream", branch, "org vs up")
     print()
 
 def cmd_all(args: List[str]) -> None:
@@ -246,19 +233,19 @@ def cmd_fix(args: List[str]) -> None:
     git.run(['checkout', branch], capture_output=True)
     
     print(f"{ui.Colors.BOLD}Syncing local/{branch} against all remotes...{ui.Colors.RESET}")
-    
+
     has_upstream = has_remote('upstream')
-    
+
     if has_upstream:
-        print_status("upstream", branch)
-    print_status("origin", branch)
-    
+        print_branch_status("upstream", branch)
+    print_branch_status("origin", branch)
+
     if has_upstream:
-        compare_remotes("origin", "upstream", branch, "org vs up")
+        compare_remote_branches("origin", "upstream", branch, "org vs up")
     print()
-    
+
     if has_upstream:
-        fix_with_remote(branch, "upstream")
-    
-    fix_with_remote(branch, "origin")
+        fix_branch_with_remote(branch, "upstream")
+
+    fix_branch_with_remote(branch, "origin")
     ui.ok(f"Sync check for local/{branch} complete.")
