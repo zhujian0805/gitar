@@ -1,5 +1,5 @@
 import subprocess
-from gitar import logic
+from gitar import commands as logic
 
 def test_is_worktree_clean_dirty(temp_repo):
     # Make a change

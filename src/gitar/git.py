@@ -1,6 +1,19 @@
 import subprocess
 import sys
+from typing import Optional, Tuple
 from . import ui
+
+class GitError(Exception):
+    """Raised when a git operation fails."""
+    pass
+
+class GitCommandError(GitError):
+    """Raised when a git command returns a non-zero exit code."""
+    def __init__(self, command: list[str], returncode: int, stderr: str = ""):
+        self.command = command
+        self.returncode = returncode
+        self.stderr = stderr
+        super().__init__(f"Git command failed: {' '.join(command)} (exit code: {returncode})")
 
 def run(args, capture_output=True, check=False):
     """Run a git command."""
@@ -21,106 +34,165 @@ def run_interactive(args):
     """Run a git command interacting with the user (std handles)."""
     return subprocess.run(['git'] + args).returncode
 
-def is_repo():
+def is_repo() -> bool:
     return run(['rev-parse', '--is-inside-work-tree'], check=False).returncode == 0
 
-def get_config(key):
+def get_config(key: str) -> Optional[str]:
     res = run(['config', '--get', key], check=False)
     if res.returncode == 0:
         return res.stdout.strip()
     return None
 
-def get_default_main_branch():
+def get_default_main_branch() -> str:
     # Try origin/HEAD
     res = run(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'])
     if res.returncode == 0 and res.stdout.strip():
         return res.stdout.strip().replace('origin/', '', 1)
-    
+
     # Try main
     if run(['show-ref', '--verify', '--quiet', 'refs/heads/main']).returncode == 0:
         return 'main'
-    
+
     # Try master
     if run(['show-ref', '--verify', '--quiet', 'refs/heads/master']).returncode == 0:
         return 'master'
-        
+
     return 'main'
 
-def require_clean_worktree():
-    res = run(['status', '--porcelain'])
-    if not res.stdout.strip():
+# ---- Helper Functions ----
+
+def ref_exists(ref: str) -> bool:
+    """Check if a git reference exists."""
+    return run(['show-ref', '--verify', '--quiet', ref]).returncode == 0
+
+def branch_exists(branch: str, remote: Optional[str] = None) -> bool:
+    """Check if a branch exists locally or on a remote."""
+    if remote:
+        return ref_exists(f"refs/remotes/{remote}/{branch}")
+    return ref_exists(f"refs/heads/{branch}")
+
+def get_sync_counts(local: str, remote: str) -> Tuple[int, int]:
+    """Get ahead/behind counts between local and remote branches.
+
+    Returns:
+        Tuple of (ahead_count, behind_count)
+    """
+    res = run(['rev-list', '--left-right', '--count', f"refs/heads/{local}...refs/remotes/{remote}/{local}"])
+    if res.returncode != 0:
+        return 0, 0
+    parts = res.stdout.strip().split()
+    if len(parts) >= 2:
+        return int(parts[0]), int(parts[1])
+    return 0, 0
+
+def get_stash_count() -> int:
+    """Get the number of stashed changes."""
+    res = run(['stash', 'list'])
+    return len(res.stdout.strip().splitlines()) if res.stdout.strip() else 0
+
+def require_clean_worktree() -> bool:
+    """Ensure the working tree is clean, offering interactive cleanup options if needed."""
+    # Check initial status
+    status_result = run(['status', '--porcelain'])
+    if not status_result.stdout.strip():
         return True
 
     ui.warn("Working tree not clean.")
     run_interactive(['status', '--short'])
     print()
 
-    # Check stash count
-    stash_list = run(['stash', 'list']).stdout.strip().splitlines()
-    stash_count = len([x for x in stash_list if x])
-    
+    # Get stash count for menu options
+    stash_count = get_stash_count()
+
     if stash_count > 0:
         print(f"{ui.Colors.CYAN}Existing Stashes: {stash_count}{ui.Colors.RESET}")
 
+    # Interactive cleanup loop
     while True:
-        print("Select action:")
-        print("  1) Stash (tracked changes only) & continue")
-        print("  2) Stash ALL (including untracked) & continue")
-        print("  3) Commit all changes & continue")
-        print("  4) Discard ALL changes (RESET --HARD) & continue")
-        
-        idx_manage = 5
-        idx_quit = 6
-        
-        if stash_count > 0:
-            print(f"  {idx_manage}) Manage Stashes (List/Drop)")
-            print(f"  {idx_quit}) Quit")
-        else:
-            idx_quit = 5
-            print(f"  {idx_quit}) Quit")
+        display_worktree_options(stash_count)
 
         choice = ui.ask("Choice: ")
 
         if choice == '1':
-            ui.info("Stashing tracked changes...")
-            import time
-            run(['stash', 'push', '-m', f"gitar-stash-{int(time.time())}"], capture_output=False)
-            break
+            if handle_stash_option(include_untracked=False):
+                break
         elif choice == '2':
-            ui.info("Stashing all changes (including untracked)...")
-            import time
-            run(['stash', 'push', '-u', '-m', f"gitar-stash-all-{int(time.time())}"], capture_output=False)
-            break
+            if handle_stash_option(include_untracked=True):
+                break
         elif choice == '3':
-            ui.info("Committing all changes...")
-            run(['add', '.'])
-            msg = ui.ask("Commit message: ")
-            if not msg:
-                ui.warn("Aborted commit (empty message).")
-                continue
-            if run_interactive(['commit', '-m', msg]) == 0:
+            if handle_commit_option():
                 break
         elif choice == '4':
-            ui.warn("This will PERMANENTLY ERASE all local changes (tracked & untracked).")
-            sure = ui.ask("Are you absolutely sure? [y/N] ")
-            if sure.lower() == 'y':
-                run(['reset', '--hard', 'HEAD'])
-                run(['clean', '-fd'])
+            if handle_reset_option():
                 break
-        elif stash_count > 0 and choice == str(idx_manage):
+        elif stash_count > 0 and choice == '5':
             _manage_stashes()
-            # Re-evaluate stash count
-            stash_list = run(['stash', 'list']).stdout.strip().splitlines()
-            stash_count = len([x for x in stash_list if x])
+            # Re-evaluate stash count after management
+            stash_count = get_stash_count()
             if stash_count == 0:
                 print(f"{ui.Colors.CYAN}No stashes left.{ui.Colors.RESET}")
             print()
-        elif choice == str(idx_quit):
+        elif choice == ('6' if stash_count > 0 else '5'):
             return False
         else:
             print("Invalid choice.")
 
-    # Final check
+    # Final validation
+    return validate_final_state()
+
+
+def display_worktree_options(stash_count: int) -> None:
+    """Display the interactive menu options for cleaning the worktree."""
+    print("Select action:")
+    print("  1) Stash (tracked changes only) & continue")
+    print("  2) Stash ALL (including untracked) & continue")
+    print("  3) Commit all changes & continue")
+    print("  4) Discard ALL changes (RESET --HARD) & continue")
+
+    if stash_count > 0:
+        print("  5) Manage Stashes (List/Drop)")
+        print("  6) Quit")
+    else:
+        print("  5) Quit")
+
+
+def handle_stash_option(include_untracked: bool) -> bool:
+    """Handle stashing changes. Returns True if successful."""
+    if include_untracked:
+        ui.info("Stashing all changes (including untracked)...")
+        message = f"gitar-stash-all-{int(__import__('time').time())}"
+        run(['stash', 'push', '-u', '-m', message], capture_output=False)
+    else:
+        ui.info("Stashing tracked changes...")
+        message = f"gitar-stash-{int(__import__('time').time())}"
+        run(['stash', 'push', '-m', message], capture_output=False)
+    return True
+
+
+def handle_commit_option() -> bool:
+    """Handle committing all changes. Returns True if successful."""
+    ui.info("Committing all changes...")
+    run(['add', '.'])
+    msg = ui.ask("Commit message: ")
+    if not msg:
+        ui.warn("Aborted commit (empty message).")
+        return False
+    return run_interactive(['commit', '-m', msg]) == 0
+
+
+def handle_reset_option() -> bool:
+    """Handle hard reset. Returns True if successful."""
+    ui.warn("This will PERMANENTLY ERASE all local changes (tracked & untracked).")
+    sure = ui.ask("Are you absolutely sure? [y/N] ")
+    if sure.lower() == 'y':
+        run(['reset', '--hard', 'HEAD'])
+        run(['clean', '-fd'])
+        return True
+    return False
+
+
+def validate_final_state() -> bool:
+    """Validate that the worktree is clean after cleanup operations."""
     res = run(['status', '--porcelain'])
     if res.stdout.strip():
         ui.warn("Working tree still dirty (likely untracked files).")
@@ -129,7 +201,7 @@ def require_clean_worktree():
             return False
     else:
         ui.info("Stashed. Remember to 'git stash pop' when done.")
-    
+
     return True
 
 def _manage_stashes():

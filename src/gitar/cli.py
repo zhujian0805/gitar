@@ -1,4 +1,5 @@
 import sys
+from typing import List
 
 from . import commands
 from . import git
@@ -7,7 +8,7 @@ from . import git
 SYNC_SUBCOMMANDS = {"fix", "check", "all", "origin", "upstream"}
 
 
-def main():
+def main() -> None:
     args = sys.argv[1:]
 
     if not args:
@@ -45,7 +46,7 @@ def main():
         sys.exit(exit_code)
 
 
-def print_help():
+def print_help() -> None:
     print(
         """Usage:
   gitar                       # Alias for: gitar sync fix (or run `gitar.default` config)

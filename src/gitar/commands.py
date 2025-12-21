@@ -1,8 +1,66 @@
 import sys
+from typing import Optional, List
 from . import git
 from . import ui
 
-def fetch_all_quiet():
+# ---- Helper Functions ----
+
+def get_repo_root() -> str | None:
+    res = git.run(['rev-parse', '--show-toplevel'])
+    if res.returncode == 0:
+        return res.stdout.strip()
+    return None
+
+def get_current_branch() -> str:
+    res = git.run(['rev-parse', '--abbrev-ref', 'HEAD'])
+    if res.returncode == 0:
+        return res.stdout.strip()
+    return "unknown"
+
+def get_branch_sync_state(branch: str, remote: str) -> tuple[str, str]:
+    """Returns (ahead, behind) counts as strings."""
+    ahead, behind = git.get_sync_counts(branch, remote)
+    return str(ahead), str(behind)
+
+def fetch_all():
+    git.run(['fetch', '--all', '--prune', '--tags'])
+
+def remote_branch_exists(remote: str, branch: str) -> bool:
+    return git.branch_exists(branch, remote)
+
+def has_remote(remote: str) -> bool:
+    return git.run(['remote', 'get-url', remote]).returncode == 0
+
+def is_worktree_clean() -> bool:
+    res = git.run(['status', '--porcelain'])
+    return not bool(res.stdout.strip())
+
+def get_stash_count() -> int:
+    res = git.run(['stash', 'list'])
+    return len(res.stdout.strip().splitlines()) if res.stdout.strip() else 0
+
+def stash_changes(include_untracked: bool = False, message: str = None):
+    cmd = ['stash', 'push']
+    if include_untracked:
+        cmd.append('-u')
+    if message:
+        cmd.extend(['-m', message])
+    return git.run(cmd)
+
+def merge_ff_only(target: str):
+    return git.run(['merge', '--ff-only', target])
+
+def push_branch(remote: str, branch: str):
+    return git.run(['push', remote, f"{branch}:{branch}"])
+
+def checkout(branch: str, create_track: str = None):
+    if create_track:
+        return git.run(['checkout', '-b', branch, create_track])
+    return git.run(['checkout', branch])
+
+# ---- Legacy Functions (to be refactored) ----
+
+def fetch_all_quiet() -> None:
     ui.info("Fetching updates from all remotes...")
     git.run(['fetch', '--all', '--prune', '--tags'])
 
@@ -14,13 +72,13 @@ def branch_sync_state(branch, remote):
     parts = res.stdout.strip().split()
     return parts[0], parts[1]
 
-def print_status(remote, branch):
+def print_status(remote, branch) -> bool:
     res = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{remote}/{branch}"])
     if res.returncode != 0:
         print(f"  {ui.Colors.CYAN}{remote:<10}{ui.Colors.RESET} : (missing remote branch: {remote}/{branch})")
         return False
 
-    ahead, behind = branch_sync_state(branch, remote)
+    ahead, behind = get_branch_sync_state(branch, remote)
     
     label = f"{remote:<10}"
     prefix = f"  {ui.Colors.CYAN}{label}{ui.Colors.RESET} : "
@@ -36,7 +94,7 @@ def print_status(remote, branch):
         print(f"{prefix}{msg}")
     return True
 
-def compare_remotes(r1, r2, branch, label=None):
+def compare_remotes(r1: str, r2: str, branch: str, label: Optional[str] = None) -> None:
     if not label:
         label = f"{r1} vs {r2}"
         
@@ -58,12 +116,12 @@ def compare_remotes(r1, r2, branch, label=None):
                 msg += f"{ui.Colors.RED}{r1}/{branch} behind {r2}/{branch} by {behind}{ui.Colors.RESET}"
             print(f"{prefix}{msg}")
 
-def fix_with_remote(branch, remote):
+def fix_with_remote(branch: str, remote: str) -> None:
     res = git.run(['show-ref', '--verify', '--quiet', f"refs/remotes/{remote}/{branch}"])
     if res.returncode != 0:
         return
 
-    ahead, behind = branch_sync_state(branch, remote)
+    ahead, behind = get_branch_sync_state(branch, remote)
     if ahead == "0" and behind == "0":
         return
 
@@ -106,10 +164,10 @@ def fix_with_remote(branch, remote):
 
 # ---- Commands ----
 
-def cmd_origin(args):
+def cmd_origin(args: List[str]) -> None:
     if not git.is_repo(): return
     if not git.require_clean_worktree(): return
-    
+
     main = git.get_default_main_branch()
     fetch_all_quiet()
 
@@ -124,14 +182,14 @@ def cmd_origin(args):
     if git.run_interactive(['merge', '--ff-only', f"origin/{main}"]) == 0:
         ui.ok("Done.")
 
-def cmd_upstream(args):
+def cmd_upstream(args: List[str]) -> None:
     if not git.is_repo(): return
     if not git.require_clean_worktree(): return
-    
+
     branch = args[0] if args else git.get_default_main_branch()
-    
+
     # check if upstream remote exists
-    if git.run(['remote', 'get-url', 'upstream']).returncode != 0:
+    if not has_remote('upstream'):
         ui.err("No 'upstream' remote configured.")
         return
 
@@ -147,34 +205,34 @@ def cmd_upstream(args):
     if git.run_interactive(['merge', '--ff-only', f"upstream/{branch}"]) == 0:
         ui.ok("Done.")
 
-def cmd_check(args):
+def cmd_check(args: List[str]) -> None:
     if not git.is_repo(): return
     branch = args[0] if args else git.get_default_main_branch()
-    
+
     if git.run(['show-ref', '--verify', '--quiet', f"refs/heads/{branch}"]).returncode != 0:
         ui.err(f"Local branch '{branch}' does not exist.")
         return
 
-    repo_root = git.run(['rev-parse', '--show-toplevel']).stdout.strip()
-    
+    repo_root = get_repo_root()
+
     print()
     print(f"  {ui.Colors.BOLD}Repo:{ui.Colors.RESET}         {repo_root}")
     print(f"  {ui.Colors.BOLD}Local Branch:{ui.Colors.RESET} {branch}")
     print("  ----------------------------------------------------------------------")
 
     print_status("origin", branch)
-    
-    if git.run(['remote', 'get-url', 'upstream']).returncode == 0:
+
+    if has_remote('upstream'):
         print_status("upstream", branch)
         compare_remotes("origin", "upstream", branch, "org vs up")
     print()
 
-def cmd_all(args):
+def cmd_all(args: List[str]) -> None:
     if not git.is_repo(): return
     fetch_all_quiet()
     cmd_check(args)
 
-def cmd_fix(args):
+def cmd_fix(args: List[str]) -> None:
     if not git.is_repo(): return
     if not git.require_clean_worktree(): return
     
@@ -189,7 +247,7 @@ def cmd_fix(args):
     
     print(f"{ui.Colors.BOLD}Syncing local/{branch} against all remotes...{ui.Colors.RESET}")
     
-    has_upstream = git.run(['remote', 'get-url', 'upstream']).returncode == 0
+    has_upstream = has_remote('upstream')
     
     if has_upstream:
         print_status("upstream", branch)

@@ -1,5 +1,5 @@
 import subprocess
-from gitar import logic
+from gitar import commands as logic
 
 def test_get_branch_sync_state_no_remote(temp_repo):
     # No remotes yet
